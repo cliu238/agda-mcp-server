@@ -180,8 +180,23 @@ jobs:
           # ~1.8 GB compressed, so a cold node pull + 150s startup-probe
           # window doesn't fit 5m reliably.
           MANIFESTS_B64=$(tar -czf - k8s/deployment.yaml k8s/ingress.yaml k8s/cronjob.yaml | base64 | tr -d '\n')
-          ssh -A -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ServerAliveCountMax=10 <deploy-user>@<jump-host> \
-            "ssh -A -p <port> -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ServerAliveCountMax=10 <k8s-login-host> bash -s" <<EOF
+          # WR-08, two least-privilege/host-authenticity fixes that leave
+          # the pipeline's behavior untouched:
+          # - StrictHostKeyChecking=accept-new (TOFU) instead of =no on
+          #   both hops: first contact still succeeds with no key
+          #   provisioning, but a CHANGED host key now fails loudly
+          #   instead of being silently accepted. On the inner hop this
+          #   is real pinning (<jump-host>'s known_hosts persists across
+          #   runs); on the ephemeral runner it is per-run TOFU — still
+          #   never worse than =no. Matches the interactive pattern in
+          #   .claude/skills/agda-mcp-k8s-deploy/SKILL.md.
+          # - No -A on the INNER hop: the outer -A is required (<jump-host>
+          #   authenticates to <k8s-login-host> with the runner's forwarded agent),
+          #   but the remote script on <k8s-login-host> runs only kubectl, never
+          #   ssh — forwarding the deploy-key agent socket onto a shared
+          #   login node would only hand root there a live signing oracle.
+          ssh -A -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 <deploy-user>@<jump-host> \
+            "ssh -p <port> -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 <k8s-login-host> bash -s" <<EOF
           set -euo pipefail
           export KUBECONFIG=<kubeconfig-path>
           WORK=\$(mktemp -d)
