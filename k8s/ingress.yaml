@@ -13,7 +13,9 @@ metadata:
 spec:
   ingressClassName: nginx
   rules:
-  - host: <ingest-host>
+  # Filled in at deploy time from the INGEST_HOST repo secret
+  # (.github/workflows/deploy-ingest.yml); never commit the real host.
+  - host: __INGEST_HOST__
     http:
       paths:
       # Own path on the SHARED host — litellm uses /litellm on the SAME

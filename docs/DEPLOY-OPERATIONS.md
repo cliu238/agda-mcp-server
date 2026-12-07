@@ -12,6 +12,13 @@ Full details, the 3-hop SSH pattern, and all cluster facts live in
 content here; this doc only lists the repeatable command recipes that build on
 top of it.
 
+The real host names, SSH user, port, kubeconfig path and ingest host are
+kept out of this public repo. Placeholders below map to repository secrets:
+`<deploy-user>` = `DEPLOY_SSH_USER`, `<jump-host>` = `DEPLOY_JUMP_HOST`,
+`<k8s-login-host>` = `DEPLOY_K8S_HOST`, `<port>` = `DEPLOY_K8S_PORT`,
+`<kubeconfig-path>` = `DEPLOY_KUBECONFIG`, `<ingest-host>` = `INGEST_HOST`.
+`<workstation>` is the maintainer's Tailscale-reachable work machine.
+
 Two distinct access paths exist — do not conflate them:
 
 - **CI (GitHub Actions) → cluster**: a direct 2-hop SSH from the runner

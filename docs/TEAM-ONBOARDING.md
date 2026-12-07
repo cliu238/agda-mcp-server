@@ -68,7 +68,7 @@ Documented, not automated: open each cloned corpus (under `~/agda-mcp-fuel/` or 
 
 ## 5. Step 4: Get an upload key
 
-The maintainer runs `scripts/team/issue-key.mjs`'s `issue` subcommand for you out of band and shares your Bearer key plus the consent statement over a side channel (Slack, email — never a committed file). Then set:
+The maintainer runs `scripts/team/issue-key.mjs`'s `issue` subcommand for you out of band and shares your Bearer key, the ingest host (`<ingest-host>` below), and the consent statement over a side channel (Slack, email — never a committed file). Then set:
 
 ```bash
 export AGDA_MCP_TEAM_UPLOAD_KEY="<the key the maintainer gave you>"

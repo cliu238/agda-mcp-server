@@ -153,19 +153,33 @@ jobs:
           echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> $GITHUB_ENV
           echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> $GITHUB_ENV
 
-      # 2-hop SSH DIRECT from the runner (<jump-host> -> <k8s-login-host>) -- this is
+      # 2-hop SSH DIRECT from the runner (jump host -> k8s login host) -- this is
       # litellm's own proven deploy.yml shape and needs NO Tailscale hop:
-      # GitHub-hosted runners reach <jump-host> directly over
+      # GitHub-hosted runners reach the jump host directly over
       # the public internet using the key decoded above. The Tailscale
       # 3-hop path is a SEPARATE, human/interactive access pattern used
       # only when bootstrapping cluster secrets by hand (see
       # .claude/skills/agda-mcp-k8s-deploy/SKILL.md) -- do not conflate
       # the two.
+      # Host names, the SSH user, the port, the kubeconfig path and the
+      # public ingest host are repo secrets, not literals, so this public
+      # repo never publishes them (GitHub also masks them in run logs).
       - name: Deploy to k8s via SSH
         env:
           SSH_AUTH_SOCK: ${{ env.SSH_AUTH_SOCK }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_JUMP_HOST: ${{ secrets.DEPLOY_JUMP_HOST }}
+          DEPLOY_K8S_HOST: ${{ secrets.DEPLOY_K8S_HOST }}
+          DEPLOY_K8S_PORT: ${{ secrets.DEPLOY_K8S_PORT }}
+          DEPLOY_KUBECONFIG: ${{ secrets.DEPLOY_KUBECONFIG }}
+          INGEST_HOST: ${{ secrets.INGEST_HOST }}
         run: |
           set -euo pipefail
+          for v in DEPLOY_SSH_USER DEPLOY_JUMP_HOST DEPLOY_K8S_HOST DEPLOY_K8S_PORT DEPLOY_KUBECONFIG INGEST_HOST; do
+            if [ -z "${!v:-}" ]; then echo "::error::repo secret $v is not set"; exit 1; fi
+          done
+          # k8s/ingress.yaml carries a placeholder host; fill it in here.
+          sed -i "s|__INGEST_HOST__|${INGEST_HOST}|" k8s/ingress.yaml
           # Ship the manifests THROUGH the SSH pipe (litellm reference
           # pattern) instead of depending on a mutable remote clone —
           # first deploy failed exactly there: the remote checkout
@@ -186,19 +200,19 @@ jobs:
           #   both hops: first contact still succeeds with no key
           #   provisioning, but a CHANGED host key now fails loudly
           #   instead of being silently accepted. On the inner hop this
-          #   is real pinning (<jump-host>'s known_hosts persists across
+          #   is real pinning (the jump host's known_hosts persists across
           #   runs); on the ephemeral runner it is per-run TOFU — still
           #   never worse than =no. Matches the interactive pattern in
           #   .claude/skills/agda-mcp-k8s-deploy/SKILL.md.
-          # - No -A on the INNER hop: the outer -A is required (<jump-host>
-          #   authenticates to <k8s-login-host> with the runner's forwarded agent),
-          #   but the remote script on <k8s-login-host> runs only kubectl, never
+          # - No -A on the INNER hop: the outer -A is required (the jump host
+          #   authenticates to the k8s login host with the runner's forwarded agent),
+          #   but the remote script on the k8s login host runs only kubectl, never
           #   ssh — forwarding the deploy-key agent socket onto a shared
           #   login node would only hand root there a live signing oracle.
-          ssh -A -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 <deploy-user>@<jump-host> \
-            "ssh -p <port> -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 <k8s-login-host> bash -s" <<EOF
+          ssh -A -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 "${DEPLOY_SSH_USER}@${DEPLOY_JUMP_HOST}" \
+            "ssh -p ${DEPLOY_K8S_PORT} -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=10 ${DEPLOY_K8S_HOST} bash -s" <<EOF
           set -euo pipefail
-          export KUBECONFIG=<kubeconfig-path>
+          export KUBECONFIG="${DEPLOY_KUBECONFIG}"
           WORK=\$(mktemp -d)
           trap 'rm -rf "\$WORK"' EXIT
           echo "${MANIFESTS_B64}" | base64 -d | tar -xzf - -C "\$WORK"
@@ -211,5 +225,4 @@ jobs:
       - name: Deployment complete
         run: |
           echo "Deployment successful!"
-          echo "agda-mcp ingest: https://<ingest-host>/agda-mcp"
-          echo "Health: https://<ingest-host>/agda-mcp/healthz"
+          echo "agda-mcp ingest: https://<INGEST_HOST secret>/agda-mcp (health: /agda-mcp/healthz)"
